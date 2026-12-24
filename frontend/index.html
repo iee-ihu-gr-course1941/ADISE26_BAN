@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Onitama - ADISE26</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Onitama</h1>
+
+    <section class="panel join-panel">
+      <input type="text" id="usernameInput" placeholder="Όνομα παίκτη">
+      <select id="colorSelect">
+        <option value="">Αυτόματη θέση</option>
+        <option value="R">Red (R)</option>
+        <option value="B">Blue (B)</option>
+      </select>
+      <button id="joinBtn">Είσοδος</button>
+      <button id="resetBtn" class="secondary">Νέα Παρτίδα</button>
+      <label><input type="checkbox" id="botToggle"> Παίξε με Bot (B)</label>
+    </section>
+
+    <section class="panel status-panel">
+      <div id="playerInfo">Παίκτης: -</div>
+      <div id="turnInfo">Σειρά: -</div>
+      <div id="gameStatusInfo">Κατάσταση: -</div>
+      <div id="messageBox" class="message"></div>
+    </section>
+
+    <main class="game-layout">
+      <div class="side-column">
+        <h3>Κάρτες Blue (B)</h3>
+        <div id="blueCards" class="cards-list"></div>
+      </div>
+
+      <div class="board-column">
+        <div id="boardGrid" class="board-grid"></div>
+        <div class="board-actions">
+          <button id="passBtn" class="secondary">Πάσο (Deadlock)</button>
+        </div>
+      </div>
+
+      <div class="side-column">
+        <h3>Κάρτες Red (R)</h3>
+        <div id="redCards" class="cards-list"></div>
+        <h3>Ουδέτερη Κάρτα</h3>
+        <div id="neutralCard" class="cards-list"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
