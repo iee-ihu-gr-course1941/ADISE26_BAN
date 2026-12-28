@@ -1,0 +1,240 @@
+* {
+  box-sizing: border-box;
+  font-family: Arial, sans-serif;
+}
+
+body {
+  margin: 0;
+  padding: 20px;
+  background: #f4f1ea;
+  color: #222;
+}
+
+.container {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+h1 {
+  margin: 0 0 16px;
+  text-align: center;
+}
+
+.panel {
+  background: #fff;
+  border: 1px solid #d6d0c4;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+input, select, button {
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid #bbb;
+  font-size: 14px;
+}
+
+button {
+  background: #2b59c3;
+  color: #fff;
+  border-color: #2b59c3;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: #555;
+  border-color: #555;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.message {
+  font-weight: bold;
+  color: #8a1c1c;
+}
+
+.game-layout {
+  display: grid;
+  grid-template-columns: 240px 1fr 240px;
+  gap: 18px;
+  align-items: start;
+}
+
+.side-column {
+  background: #fff;
+  border: 1px solid #d6d0c4;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.side-column h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.board-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 76px);
+  grid-template-rows: repeat(5, 76px);
+  gap: 4px;
+  background: #4a3b2c;
+  padding: 8px;
+  border-radius: 8px;
+}
+
+.cell {
+  width: 76px;
+  height: 76px;
+  background: #efe6d5;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  user-select: none;
+  font-weight: bold;
+}
+
+.cell.temple-r {
+  box-shadow: inset 0 0 0 3px rgba(214, 40, 40, 0.45);
+}
+
+.cell.temple-b {
+  box-shadow: inset 0 0 0 3px rgba(29, 78, 216, 0.45);
+}
+
+.cell.selected {
+  outline: 3px solid #f59e0b;
+}
+
+.cell.legal-target {
+  background: #bbf7d0;
+  box-shadow: inset 0 0 0 3px #16a34a;
+}
+
+.piece {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.piece.R {
+  background: #d62828;
+}
+
+.piece.B {
+  background: #1d4ed8;
+}
+
+.coords {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-size: 10px;
+  color: #666;
+  font-weight: normal;
+}
+
+.cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.card-box {
+  border: 2px solid #ccc;
+  border-radius: 6px;
+  padding: 8px;
+  background: #faf8f5;
+  cursor: pointer;
+}
+
+.card-box.selected-card {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  font-weight: bold;
+  margin-bottom: 6px;
+}
+
+.mini-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 14px);
+  grid-template-rows: repeat(5, 14px);
+  gap: 2px;
+  justify-content: center;
+}
+
+.mini-cell {
+  width: 14px;
+  height: 14px;
+  background: #e5e7eb;
+  border-radius: 2px;
+}
+
+.mini-cell.origin {
+  background: #374151;
+}
+
+.mini-cell.move-dot {
+  background: #ef4444;
+}
+
+.board-actions {
+  margin-top: 12px;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 999;
+}
+
+.modal-backdrop.hidden {
+  display: none;
+}
+
+.modal-card {
+  background: #fff;
+  padding: 24px 28px;
+  border-radius: 12px;
+  max-width: 380px;
+  width: 90%;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+}
+
+.modal-card h2 {
+  margin-top: 0;
+}
