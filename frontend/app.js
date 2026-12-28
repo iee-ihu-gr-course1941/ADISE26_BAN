@@ -303,8 +303,8 @@ document.getElementById('passBtn').addEventListener('click', handlePass);
 refreshBoard();
 setInterval(refreshBoard, 2000);
 
-//έλεγχος για το bot
 let botBusy = false;
+let lastBotTurnKey = '';
 
 async function runSimpleBot() {
   const botCheckbox = document.getElementById('botToggle');
@@ -312,53 +312,34 @@ async function runSimpleBot() {
   if (!state.token || !state.latestData) return;
 
   const st = state.latestData.game_status || {};
-  if (st.status === 'ended' || st.status === 'aborded' || st.p_turn !== 'B') return;
+  if (st.status === 'ended' || st.status === 'aborted' || st.status === 'aborded') return;
+  if (st.p_turn !== 'B') {
+    lastBotTurnKey = '';
+    return;
+  }
+
+  const turnKey = `${st.status}:${st.p_turn}:${(state.latestData.board || []).map(c => `${c.x},${c.y},${c.piece_color || ''},${c.piece_type || ''}`).join('|')}`;
+  if (turnKey === lastBotTurnKey) return;
 
   botBusy = true;
   try {
-    const blueCards = (state.latestData.cards || []).filter(c => c.holder === 'B');
-    const bluePieces = (state.latestData.board || []).filter(p => p.piece_color === 'B');
+    const res = await apiRequest('bot_move.php', 'POST', {
+      token: state.token
+    });
+    lastBotTurnKey = turnKey;
 
-    for (const card of blueCards) {
-      for (const piece of bluePieces) {
-        const lm = await apiRequest('legal_moves.php', 'GET', {
-          token: state.token,
-          card_id: card.card_id,
-          x: piece.x,
-          y: piece.y
-        });
-        const moves = lm.legal_moves || [];
-        if (moves.length > 0) {
-          const target = moves[Math.floor(Math.random() * moves.length)];
-          const res = await apiRequest('move.php', 'POST', {
-            token: state.token,
-            card_id: card.card_id,
-            from_x: piece.x,
-            from_y: piece.y,
-            to_x: target.x,
-            to_y: target.y
-          });
-          if (res.winner) {
-            setMessage(`Νίκησε ο παίκτης ${res.winner} (${res.win_reason})!`, false);
-          } else {
-            setMessage('Το Bot έπαιξε.', false);
-          }
-          await refreshBoard();
-          return;
-        }
-      }
-    }
-
-    if (blueCards.length > 0) {
-      await apiRequest('pass.php', 'POST', {
-        token: state.token,
-        card_id: blueCards[0].card_id
-      });
+    if (res.winner) {
+      setMessage(`Νίκησε ο παίκτης ${res.winner} (${res.win_reason})!`, false);
+    } else if (res.action === 'pass') {
       setMessage('Το Bot έκανε πάσο.', false);
-      await refreshBoard();
+    } else {
+      setMessage('Το Bot έπαιξε.', false);
     }
+    await refreshBoard();
   } catch (err) {
-    setMessage(err.message);
+    if (!String(err.message || '').includes('Not player turn')) {
+      setMessage(err.message);
+    }
   } finally {
     botBusy = false;
   }
