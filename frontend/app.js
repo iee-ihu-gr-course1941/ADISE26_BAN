@@ -345,4 +345,20 @@ async function runSimpleBot() {
   }
 }
 
-setInterval(runSimpleBot, 1500);
+async function playBotOnce() {
+  try {
+    const res = await apiRequest('bot_move.php', 'POST', { token: state.token });
+    if (res.winner) {
+      setMessage(`Νίκησε ο παίκτης ${res.winner} (${res.win_reason})!`, false);
+    } else if (res.action === 'pass') {
+      setMessage('Το Bot έκανε πάσο.', false);
+    } else {
+      setMessage('Το Bot έπαιξε.', false);
+    }
+    await refreshBoard();
+  } catch (err) {
+    setMessage(err.message);
+  }
+}
+
+document.getElementById('botStepBtn')?.addEventListener('click', playBotOnce);
