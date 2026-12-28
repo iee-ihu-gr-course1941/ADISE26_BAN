@@ -10,6 +10,10 @@ let state = {
   latestData: null
 };
 
+let shownGameOverKey = null;
+let botBusy = false;
+let lastBotTurnKey = '';
+
 async function apiRequest(endpoint, method = 'GET', body = null) {
   const options = { method, headers: {} };
   let url = `${API_BASE}/${endpoint}`;
@@ -36,6 +40,38 @@ function setMessage(msg, isError = true) {
   el.style.color = isError ? '#8a1c1c' : '#15803d';
 }
 
+function hideGameOverPopup() {
+  document.getElementById('gameOverModal')?.classList.add('hidden');
+}
+
+function showGameOverPopup(statusData) {
+  const gameStatus = statusData?.status || statusData?.game_status;
+  if (gameStatus !== 'ended') return;
+
+  const winner = statusData?.result || statusData?.winner || statusData?.p_winner || '-';
+  const reason = statusData?.win_reason || '';
+  const key = `${gameStatus}:${winner}:${reason}`;
+  if (shownGameOverKey === key) return;
+  shownGameOverKey = key;
+
+  const winnerLabel =
+    winner === 'R' ? 'Red (R)' :
+    winner === 'B' ? 'Blue (B)' :
+    winner;
+
+  const titleEl = document.getElementById('gameOverTitle');
+  const textEl = document.getElementById('gameOverText');
+  const modalEl = document.getElementById('gameOverModal');
+
+  if (titleEl) titleEl.textContent = 'Το παιχνίδι τελείωσε!';
+  if (textEl) {
+    textEl.textContent = reason
+      ? `Νικητής: ${winnerLabel} (${reason}).`
+      : `Νικητής: ${winnerLabel}.`;
+  }
+  if (modalEl) modalEl.classList.remove('hidden');
+}
+
 async function joinGame() {
   const username = document.getElementById('usernameInput').value.trim();
   const color = document.getElementById('colorSelect').value;
@@ -53,6 +89,9 @@ async function joinGame() {
     state.selectedCardId = null;
     state.selectedFrom = null;
     state.legalMoves = [];
+    shownGameOverKey = null;
+    lastBotTurnKey = '';
+    hideGameOverPopup();
 
     sessionStorage.setItem('onitama_token', state.token);
     sessionStorage.setItem('onitama_color', state.myColor);
@@ -71,6 +110,10 @@ async function resetGame() {
     state.selectedCardId = null;
     state.selectedFrom = null;
     state.legalMoves = [];
+    shownGameOverKey = null;
+    lastBotTurnKey = '';
+    hideGameOverPopup();
+
     sessionStorage.removeItem('onitama_token');
     sessionStorage.removeItem('onitama_color');
     sessionStorage.removeItem('onitama_user');
@@ -284,6 +327,8 @@ function renderBoard() {
   document.getElementById('turnInfo').textContent = `Σειρά: ${st.p_turn || '-'}`;
   document.getElementById('gameStatusInfo').textContent =
     `Κατάσταση: ${st.status || '-'}` + (st.result ? ` | Νικητής: ${st.result}` : '');
+
+  showGameOverPopup(st);
 }
 
 async function refreshBoard() {
@@ -300,11 +345,11 @@ document.getElementById('joinBtn').addEventListener('click', joinGame);
 document.getElementById('resetBtn').addEventListener('click', resetGame);
 document.getElementById('passBtn').addEventListener('click', handlePass);
 
+document.getElementById('modalCloseBtn')?.addEventListener('click', hideGameOverPopup);
+document.getElementById('modalNewGameBtn')?.addEventListener('click', resetGame);
+
 refreshBoard();
 setInterval(refreshBoard, 2000);
-
-let botBusy = false;
-let lastBotTurnKey = '';
 
 async function runSimpleBot() {
   const botCheckbox = document.getElementById('botToggle');
