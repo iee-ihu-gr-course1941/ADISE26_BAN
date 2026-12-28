@@ -23,9 +23,9 @@ if (!in_array($status, ['initialized', 'started'], true)) {
 }
 
 $turnColor = ($statusRow['p_turn'] === 'B') ? 'B' : 'R';
-if (isset($player['piece_color']) && $player['piece_color'] !== $turnColor) {
-    send_json(['ok' => false, 'error' => 'Not this player\'s turn.'], 403);
-}
+//if (isset($player['piece_color']) && $player['piece_color'] !== $turnColor) {
+    //send_json(['ok' => false, 'error' => 'Not this player\'s turn.'], 403);
+//} θα δω αν δουλευει ετσι δεν ξερω
 
 $botColor = $turnColor;
 $enemyColor = ($botColor === 'R') ? 'B' : 'R';
