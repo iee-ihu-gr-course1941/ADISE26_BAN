@@ -238,3 +238,10 @@ button:disabled {
 .modal-card h2 {
   margin-top: 0;
 }
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 16px;
+}
