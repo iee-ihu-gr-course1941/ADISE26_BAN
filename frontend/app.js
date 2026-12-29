@@ -1,133 +1,275 @@
 const API_BASE = '../api';
 
-const state = {
-  token: null,
-  username: null,
-  myColor: null, // 'R' ή 'B'
-  selectedCard: null,
-  selectedPiece: null, // { x, y }
-  latestData: null,
+let state = {
+  token: sessionStorage.getItem('onitama_token') || '',
+  myColor: sessionStorage.getItem('onitama_color') || '',
+  username: sessionStorage.getItem('onitama_user') || '',
+  selectedCardId: null,
+  selectedFrom: null,
+  legalMoves: [],
+  latestData: null
 };
 
+let shownGameOverKey = null;
 let botBusy = false;
 let lastBotTurnKey = '';
-let gameOverShownKey = '';
-
-function setMessage(text, isError = true) {
-  const el = document.getElementById('statusMessage');
-  if (!el) return;
-  el.textContent = text || '';
-  el.style.color = isError ? '#b00020' : '#0a7a2f';
-}
 
 async function apiRequest(endpoint, method = 'GET', body = null) {
-  const options = {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-  };
-  if (body) options.body = JSON.stringify(body);
+  const options = { method, headers: {} };
+  let url = `${API_BASE}/${endpoint}`;
 
-  const res = await fetch(`${API_BASE}/${endpoint}`, options);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || data.message || `HTTP ${res.status}`);
+  if (method === 'GET' && body) {
+    const params = new URLSearchParams(body);
+    url += `?${params.toString()}`;
+  } else if (body) {
+    options.headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(body);
+  }
+
+  const res = await fetch(url, options);
+  const data = await res.json();
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.error || 'Σφάλμα αιτήματος');
   }
   return data;
 }
 
-function hideGameOverPopup() {
-  const modal = document.getElementById('gameOverModal');
-  if (modal) modal.classList.add('hidden');
+function setMessage(msg, isError = true) {
+  const el = document.getElementById('messageBox');
+  el.textContent = msg || '';
+  el.style.color = isError ? '#8a1c1c' : '#15803d';
 }
 
-function showGameOverPopup(gameStatus) {
-  const modal = document.getElementById('gameOverModal');
+function hideGameOverPopup() {
+  document.getElementById('gameOverModal')?.classList.add('hidden');
+}
+
+function showGameOverPopup(statusData) {
+  const gameStatus = statusData?.status || statusData?.game_status;
+  if (gameStatus !== 'ended') return;
+
+  const winner = statusData?.result || statusData?.winner || statusData?.p_winner || '-';
+  const reason = statusData?.win_reason || '';
+  const key = `${gameStatus}:${winner}:${reason}`;
+  if (shownGameOverKey === key) return;
+  shownGameOverKey = key;
+
+  const winnerLabel =
+    winner === 'R' ? 'Red (R)' :
+    winner === 'B' ? 'Blue (B)' :
+    winner;
+
   const titleEl = document.getElementById('gameOverTitle');
   const textEl = document.getElementById('gameOverText');
-  if (!modal || !titleEl || !textEl) return;
+  const modalEl = document.getElementById('gameOverModal');
 
-  if (!gameStatus || gameStatus.status !== 'ended') {
-    hideGameOverPopup();
-    gameOverShownKey = '';
+  if (titleEl) titleEl.textContent = 'Το παιχνίδι τελείωσε!';
+  if (textEl) {
+    textEl.textContent = reason
+      ? `Νικητής: ${winnerLabel} (${reason}).`
+      : `Νικητής: ${winnerLabel}.`;
+  }
+  if (modalEl) modalEl.classList.remove('hidden');
+}
+
+async function joinGame() {
+  const username = document.getElementById('usernameInput').value.trim();
+  const color = document.getElementById('colorSelect').value;
+
+  if (!username) {
+    setMessage('Γράψε όνομα παίκτη.');
     return;
   }
 
-  const winner = gameStatus.result || '—';
-  const key = `${gameStatus.status}:${winner}`;
-  if (gameOverShownKey === key) return;
-  gameOverShownKey = key;
+  try {
+    const data = await apiRequest('players.php', 'POST', { username, color });
+    state.token = data.token;
+    state.myColor = data.player_color;
+    state.username = data.username;
+    state.selectedCardId = null;
+    state.selectedFrom = null;
+    state.legalMoves = [];
+    shownGameOverKey = null;
+    lastBotTurnKey = '';
+    hideGameOverPopup();
 
-  titleEl.textContent = 'Το παιχνίδι τελείωσε!';
-  textEl.textContent = `Νικητής: ${winner === 'R' ? 'Red (R)' : winner === 'B' ? 'Blue (B)' : winner}.`;
-  modal.classList.remove('hidden');
+    sessionStorage.setItem('onitama_token', state.token);
+    sessionStorage.setItem('onitama_color', state.myColor);
+    sessionStorage.setItem('onitama_user', state.username);
+
+    setMessage(`Συνδέθηκες ως ${state.username} (${state.myColor})`, false);
+    await refreshBoard();
+  } catch (err) {
+    setMessage(err.message);
+  }
 }
 
-function updateHeaderInfo() {
-  const playerEl = document.getElementById('playerInfo');
-  const turnEl = document.getElementById('turnInfo');
-  const statusEl = document.getElementById('gameStatusInfo');
+async function resetGame() {
+  try {
+    await apiRequest('reset.php', 'POST', state.token ? { token: state.token } : null);
+    state.selectedCardId = null;
+    state.selectedFrom = null;
+    state.legalMoves = [];
+    shownGameOverKey = null;
+    lastBotTurnKey = '';
+    hideGameOverPopup();
 
-  if (playerEl) {
-    playerEl.textContent = state.myColor
-      ? `Παίκτης: ${state.username} (${state.myColor})`
-      : 'Παίκτης: Θεατής / Μη συνδεδεμένος';
+    sessionStorage.removeItem('onitama_token');
+    sessionStorage.removeItem('onitama_color');
+    sessionStorage.removeItem('onitama_user');
+    state.token = '';
+    state.myColor = '';
+    state.username = '';
+    setMessage('Η παρτίδα έγινε reset.', false);
+    await refreshBoard();
+  } catch (err) {
+    setMessage(err.message);
+  }
+}
+
+async function fetchLegalMoves(x, y) {
+  if (!state.token || !state.selectedCardId) {
+    state.legalMoves = [];
+    renderBoard();
+    return;
   }
 
-  const st = state.latestData?.game_status || {};
-  if (turnEl) turnEl.textContent = `Σειρά: ${st.p_turn || '—'}`;
-  if (statusEl) statusEl.textContent = `Κατάσταση: ${st.status || '—'}`;
+  try {
+    const data = await apiRequest('legal_moves.php', 'GET', {
+      token: state.token,
+      card_id: state.selectedCardId,
+      x,
+      y
+    });
+    state.legalMoves = data.legal_moves || [];
+    renderBoard();
+  } catch (err) {
+    state.legalMoves = [];
+    renderBoard();
+    setMessage(err.message);
+  }
 }
 
-function renderCardGrid(moves) {
-  const grid = document.createElement('div');
-  grid.className = 'card-grid';
+async function handleCellClick(x, y, cellPieceColor) {
+  const isLegalTarget = state.legalMoves.some(m => m.x === x && m.y === y);
 
-  for (let y = 2; y >= -2; y--) {
-    for (let x = -2; x <= 2; x++) {
-      const cell = document.createElement('div');
-      cell.className = 'card-cell';
-      if (x === 0 && y === 0) {
-        cell.classList.add('center');
-      } else if (moves.some((m) => Number(m.dx) === x && Number(m.dy) === y)) {
-        cell.classList.add('move');
+  if (isLegalTarget && state.selectedFrom && state.selectedCardId) {
+    try {
+      const res = await apiRequest('move.php', 'POST', {
+        token: state.token,
+        card_id: state.selectedCardId,
+        from_x: state.selectedFrom.x,
+        from_y: state.selectedFrom.y,
+        to_x: x,
+        to_y: y
+      });
+      state.selectedFrom = null;
+      state.legalMoves = [];
+      if (res.winner) {
+        setMessage(`Νίκησε ο παίκτης ${res.winner} (${res.win_reason})!`, false);
+      } else {
+        setMessage('Η κίνηση εκτελέστηκε.', false);
       }
-      grid.appendChild(cell);
+      await refreshBoard();
+    } catch (err) {
+      setMessage(err.message);
+    }
+    return;
+  }
+
+  if (state.myColor && cellPieceColor === state.myColor) {
+    state.selectedFrom = { x, y };
+    await fetchLegalMoves(x, y);
+  } else {
+    state.selectedFrom = null;
+    state.legalMoves = [];
+    renderBoard();
+  }
+}
+
+async function handlePass() {
+  if (!state.token || !state.selectedCardId) {
+    setMessage('Επίλεξε πρώτα μια κάρτα σου για πάσο.');
+    return;
+  }
+  try {
+    await apiRequest('pass.php', 'POST', {
+      token: state.token,
+      card_id: state.selectedCardId
+    });
+    state.selectedFrom = null;
+    state.legalMoves = [];
+    setMessage('Έγινε πάσο και άλλαξε σειρά.', false);
+    await refreshBoard();
+  } catch (err) {
+    setMessage(err.message);
+  }
+}
+
+function buildMiniCardGrid(moves, holder) {
+  const grid = document.createElement('div');
+  grid.className = 'mini-grid';
+
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < 5; col++) {
+      const dx = col - 2;
+      const dy = 2 - row;
+      const mini = document.createElement('div');
+      mini.className = 'mini-cell';
+
+      if (dx === 0 && dy === 0) {
+        mini.classList.add('origin');
+      } else if (Array.isArray(moves)) {
+        const match = moves.some(m => {
+          const mx = holder === 'B' ? -m[0] : m[0];
+          const my = holder === 'B' ? -m[1] : m[1];
+          return mx === dx && my === dy;
+        });
+        if (match) {
+          mini.classList.add('move-dot');
+        }
+      }
+      grid.appendChild(mini);
     }
   }
   return grid;
 }
 
-function renderCards(cards = []) {
-  const blueContainer = document.getElementById('blueCards');
-  const redContainer = document.getElementById('redCards');
-  const neutralContainer = document.getElementById('neutralCard');
+function renderCards(cards) {
+  const redEl = document.getElementById('redCards');
+  const blueEl = document.getElementById('blueCards');
+  const neutralEl = document.getElementById('neutralCard');
 
-  if (blueContainer) blueContainer.innerHTML = '';
-  if (redContainer) redContainer.innerHTML = '';
-  if (neutralContainer) neutralContainer.innerHTML = '';
+  redEl.innerHTML = '';
+  blueEl.innerHTML = '';
+  neutralEl.innerHTML = '';
 
-  cards.forEach((card) => {
-    const el = document.createElement('div');
-    el.className = 'card';
-    if (state.selectedCard === card.card_name) el.classList.add('selected');
+  cards.forEach(card => {
+    const box = document.createElement('div');
+    box.className = 'card-box';
+    if (state.selectedCardId === card.card_id) {
+      box.classList.add('selected-card');
+    }
 
-    const title = document.createElement('div');
-    title.className = 'card-title';
-    title.innerHTML = `<span>${card.card_name}</span><span>${card.holder}</span>`;
-    el.appendChild(title);
+    const header = document.createElement('div');
+    header.className = 'card-header';
+    header.innerHTML = `<span>${card.name}</span><span>${card.holder}</span>`;
+    box.appendChild(header);
+    box.appendChild(buildMiniCardGrid(card.moves, card.holder));
 
-    el.appendChild(renderCardGrid(card.moves || []));
-
-    if (card.holder === state.myColor) {
-      el.addEventListener('click', () => {
-        state.selectedCard = card.card_name;
-        renderBoard();
+    if (state.myColor && card.holder === state.myColor) {
+      box.addEventListener('click', () => {
+        state.selectedCardId = card.card_id;
+        renderCards(cards);
+        if (state.selectedFrom) {
+          fetchLegalMoves(state.selectedFrom.x, state.selectedFrom.y);
+        }
       });
     }
 
-    if (card.holder === 'B' && blueContainer) blueContainer.appendChild(el);
-    else if (card.holder === 'R' && redContainer) redContainer.appendChild(el);
-    else if (card.holder === 'NEUTRAL' && neutralContainer) neutralContainer.appendChild(el);
+    if (card.holder === 'R') redEl.appendChild(box);
+    else if (card.holder === 'B') blueEl.appendChild(box);
+    else neutralEl.appendChild(box);
   });
 }
 
@@ -135,131 +277,101 @@ function renderBoard() {
   const data = state.latestData;
   if (!data) return;
 
-  updateHeaderInfo();
-  showGameOverPopup(data.game_status);
-  renderCards(data.cards || []);
-
-  const boardEl = document.getElementById('board');
-  if (!boardEl) return;
+  const boardEl = document.getElementById('boardGrid');
   boardEl.innerHTML = '';
 
-  const cellMap = new Map();
-  (data.board || []).forEach((c) => cellMap.set(`${c.x},${c.y}`, c));
+  const cellMap = {};
+  data.board.forEach(c => {
+    cellMap[`${c.x},${c.y}`] = c;
+  });
 
   for (let y = 5; y >= 1; y--) {
     for (let x = 1; x <= 5; x++) {
-      const info = cellMap.get(`${x},${y}`) || { x, y };
-      const cell = document.createElement('div');
-      cell.className = 'cell';
+      const cellData = cellMap[`${x},${y}`] || { x, y, piece_color: null, piece_type: null };
+      const cellDiv = document.createElement('div');
+      cellDiv.className = 'cell';
 
-      if (x === 3 && y === 1) cell.classList.add('temple-red');
-      if (x === 3 && y === 5) cell.classList.add('temple-blue');
+      if (x === 3 && y === 1) cellDiv.classList.add('temple-r');
+      if (x === 3 && y === 5) cellDiv.classList.add('temple-b');
 
-      if (state.selectedPiece && state.selectedPiece.x === x && state.selectedPiece.y === y) {
-        cell.classList.add('selected');
+      if (state.selectedFrom && state.selectedFrom.x === x && state.selectedFrom.y === y) {
+        cellDiv.classList.add('selected');
       }
 
-      if (info.piece_color && info.piece_type) {
-        const piece = document.createElement('div');
-        piece.className = `piece ${info.piece_color}`;
-        piece.textContent = info.piece_type;
-        cell.appendChild(piece);
+      if (state.legalMoves.some(m => m.x === x && m.y === y)) {
+        cellDiv.classList.add('legal-target');
       }
 
-      const coord = document.createElement('span');
-      coord.className = 'coord';
-      coord.textContent = `${x},${y}`;
-      cell.appendChild(coord);
+      if (cellData.piece_color && cellData.piece_type) {
+        const pieceDiv = document.createElement('div');
+        pieceDiv.className = `piece ${cellData.piece_color}`;
+        pieceDiv.textContent = cellData.piece_type;
+        cellDiv.appendChild(pieceDiv);
+      }
 
-      cell.addEventListener('click', () => onCellClick(x, y, info));
-      boardEl.appendChild(cell);
+      const coords = document.createElement('span');
+      coords.className = 'coords';
+      coords.textContent = `${x},${y}`;
+      cellDiv.appendChild(coords);
+
+      cellDiv.addEventListener('click', () => handleCellClick(x, y, cellData.piece_color));
+      boardEl.appendChild(cellDiv);
     }
+  }
+
+  renderCards(data.cards || []);
+
+  const st = data.game_status || {};
+  document.getElementById('playerInfo').textContent =
+    state.myColor ? `Παίκτης: ${state.username} (${state.myColor})` : 'Παίκτης: Θεατής / Μη συνδεδεμένος';
+  document.getElementById('turnInfo').textContent = `Σειρά: ${st.p_turn || '-'}`;
+  document.getElementById('gameStatusInfo').textContent =
+    `Κατάσταση: ${st.status || '-'}` + (st.result ? ` | Νικητής: ${st.result}` : '');
+
+  showGameOverPopup(st);
+}
+
+async function refreshBoard() {
+  try {
+    const data = await apiRequest('board.php', 'GET');
+    state.latestData = data;
+    renderBoard();
+    await runSimpleBot();
+  } catch (err) {
+    setMessage(err.message);
   }
 }
 
-async function onCellClick(x, y, info) {
-  if (!state.token || !state.myColor) {
-    setMessage('Συνδέσου πρώτα για να παίξεις.');
-    return;
-  }
+document.getElementById('joinBtn').addEventListener('click', joinGame);
+document.getElementById('resetBtn').addEventListener('click', resetGame);
+document.getElementById('passBtn').addEventListener('click', handlePass);
 
-  const st = state.latestData?.game_status || {};
-  if (st.status === 'ended') {
-    setMessage('Η παρτίδα έχει τελειώσει.');
-    return;
-  }
+document.getElementById('modalCloseBtn')?.addEventListener('click', hideGameOverPopup);
+document.getElementById('modalNewGameBtn')?.addEventListener('click', resetGame);
 
-  if (st.p_turn !== state.myColor) {
-    setMessage('Δεν είναι η σειρά σου.');
-    return;
-  }
-
-  // Επιλογή δικού μας πιονιού
-  if (info.piece_color === state.myColor && !state.selectedPiece) {
-    state.selectedPiece = { x, y };
-    setMessage('');
-    renderBoard();
-    return;
-  }
-
-  // Αλλαγή επιλεγμένου πιονιού
-  if (info.piece_color === state.myColor) {
-    state.selectedPiece = { x, y };
-    renderBoard();
-    return;
-  }
-
-  // Εκτέλεση κίνησης
-  if (state.selectedPiece && state.selectedCard) {
-    try {
-      const res = await apiRequest('move.php', 'POST', {
-        token: state.token,
-        card_name: state.selectedCard,
-        x1: state.selectedPiece.x,
-        y1: state.selectedPiece.y,
-        x2: x,
-        y2: y,
-      });
-
-      state.selectedPiece = null;
-      state.selectedCard = null;
-
-      if (res.winner) {
-        setMessage(`Νίκησε ο παίκτης ${res.winner} (${res.win_reason})!`, false);
-      } else {
-        setMessage('Η κίνηση έγινε επιτυχώς.', false);
-      }
-      await refreshBoard();
-    } catch (err) {
-      setMessage(err.message);
-    }
-  } else if (!state.selectedCard) {
-    setMessage('Επίλεξε πρώτα μια από τις κάρτες σου.');
-  }
-}
+refreshBoard();
+setInterval(refreshBoard, 2000);
 
 async function runSimpleBot() {
   const botCheckbox = document.getElementById('botToggle');
-  const botEnabled = botCheckbox ? botCheckbox.checked : true;
-  if (!botEnabled || botBusy) return;
+  if (!botCheckbox || !botCheckbox.checked || botBusy) return;
   if (!state.token || !state.latestData) return;
 
   const st = state.latestData.game_status || {};
   if (st.status === 'ended' || st.status === 'aborted' || st.status === 'aborded') return;
-
   if (st.p_turn !== 'B') {
     lastBotTurnKey = '';
     return;
   }
 
-  const turnKey = `${st.status}:${st.p_turn}:${(state.latestData.board || [])
-    .map((c) => `${c.x},${c.y},${c.piece_color \vert{}\vert{} ''},${c.piece_type || ''}`)
-    .join('|')}`;
+  const turnKey = `${st.status}:${st.p_turn}:${(state.latestData.board || []).map(c => `${c.x},${c.y},${c.piece_color || ''},${c.piece_type || ''}`).join('|')}`;
   if (turnKey === lastBotTurnKey) return;
 
   botBusy = true;
   try {
-    const res = await apiRequest('bot_move.php', 'POST', { token: state.token });
+    const res = await apiRequest('bot_move.php', 'POST', {
+      token: state.token
+    });
     lastBotTurnKey = turnKey;
 
     if (res.winner) {
@@ -279,76 +391,21 @@ async function runSimpleBot() {
   }
 }
 
-async function refreshBoard() {
+async function playBotOnce() {
   try {
-    const data = await apiRequest('board.php', 'GET');
-    state.latestData = data;
-    renderBoard();
-    await runSimpleBot();
-  } catch (err) {
-    setMessage(err.message);
-  }
-}
-
-async function joinGame() {
-  const usernameInput = document.getElementById('usernameInput');
-  const colorSelect = document.getElementById('colorSelect');
-  const username = usernameInput ? usernameInput.value.trim() : '';
-  const piece_color = colorSelect ? colorSelect.value : '';
-
-  if (!username) {
-    setMessage('Γράψε ένα όνομα παίκτη.');
-    return;
-  }
-
-  try {
-    const body = { username };
-    if (piece_color) body.piece_color = piece_color;
-
-    const res = await apiRequest('join.php', 'POST', body);
-    state.token = res.token;
-    state.username = res.username || username;
-    state.myColor = res.piece_color;
-    state.selectedCard = null;
-    state.selectedPiece = null;
+    const res = await apiRequest('bot_move.php', 'POST', { token: state.token });
     lastBotTurnKey = '';
-
-    setMessage(`Συνδέθηκες ως ${state.username} (${state.myColor}).`, false);
+    if (res.winner) {
+      setMessage(`Νίκησε ο παίκτης ${res.winner} (${res.win_reason})!`, false);
+    } else if (res.action === 'pass') {
+      setMessage('Το Bot έκανε πάσο.', false);
+    } else {
+      setMessage('Το Bot έπαιξε.', false);
+    }
     await refreshBoard();
   } catch (err) {
     setMessage(err.message);
   }
 }
 
-async function resetGame() {
-  try {
-    await apiRequest('reset.php', 'POST');
-    state.selectedCard = null;
-    state.selectedPiece = null;
-    lastBotTurnKey = '';
-    gameOverShownKey = '';
-    hideGameOverPopup();
-    setMessage('Η παρτίδα έγινε reset.', false);
-    await refreshBoard();
-  } catch (err) {
-    setMessage(err.message);
-  }
-}
-
-async function passTurn() {
-  if (!state.token) {
-    setMessage('Συνδέσου πρώτα.');
-    return;
-  }
-  try {
-    await apiRequest('pass.php', 'POST', { token: state.token });
-    state.selectedCard = null;
-    state.selectedPiece = null;
-    setMessage('Έκανες πάσο.', false);
-    await refreshBoard();
-  } catch (err) {
-    setMessage(err.message);
-  }
-}
-
-document.addEventListener('DOMContentLoaded', () => {
+document.getElementById('botStepBtn')?.addEventListener('click', playBotOnce);
