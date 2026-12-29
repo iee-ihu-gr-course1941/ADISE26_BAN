@@ -305,3 +305,22 @@ button.secondary {
 .modal.hidden {
   display: none;
 }
+
+.piece.piece-master {
+  position: relative;
+  border: 2px solid #fde047;
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.35), 0 8px 18px rgba(0, 0, 0, 0.45);
+}
+
+.piece.piece-master::before {
+  content: "♛";
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.9rem;
+  line-height: 1;
+  color: #facc15;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
