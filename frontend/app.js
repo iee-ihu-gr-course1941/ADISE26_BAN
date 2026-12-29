@@ -305,6 +305,10 @@ function renderBoard() {
       if (cellData.piece_color && cellData.piece_type) {
         const pieceDiv = document.createElement('div');
         pieceDiv.className = `piece ${cellData.piece_color}`;
+        pieceDiv.dataset.pieceType = cellData.piece_type;
+        if (cellData.piece_type === 'M') {
+          pieceDiv.classList.add('piece-master');
+        }
         pieceDiv.textContent = cellData.piece_type;
         cellDiv.appendChild(pieceDiv);
       }
